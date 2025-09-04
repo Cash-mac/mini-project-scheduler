@@ -1,0 +1,32 @@
+<!-- Shows calender with scheduled hours-->
+<h2>Schedule Page</h2>
+<table cellspacing="0" cellpadding="0">
+    <thead>
+        <tr>
+            <th>Hour</th>
+            {{range .Days}}
+            <th>{{.}}</th>
+            {{end}}
+        </tr>
+    </thead>
+    <tbody>
+        {{range .Hours}}
+        {{ $hour := . }}
+        <!-- Each hour row has 6 stacked 10-min blocks -->
+        {{range $i := seq 0 5}} <!-- seq is a template func generating 0-5 -->
+        <tr>
+            {{if eq $i 0}}
+            <td rowspan="6">{{$hour}}</td> <!-- hour label spans 6 rows -->
+            {{end}}
+            {{range $.Days}}
+            <td class="slot" hx-post="/book" hx-vals='{"day":"{{.}}","hour":"{{$hour}}","minute":"{{mul $i 10}}"}'
+                style="height:20px; cursor:pointer;">
+            </td>
+            {{end}}
+        </tr>
+        {{end}}
+        {{end}}
+    </tbody>
+</table>
+
+<button>Request Approval</button>
