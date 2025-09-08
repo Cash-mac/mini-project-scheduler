@@ -3,6 +3,7 @@ This mini-project is for the Full stack training.
 This Shift Scheduler can be used by cloning:
 "git clone https://github.com/Cash-mac/mini-project-scheduler.git"
 Then run: go "run main.go" in the terminal.
+Go to http://localhost:3000/
 
 The main page shows options for students or admins.
 Add whatever information for identification.
