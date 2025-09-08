@@ -57,6 +57,7 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func scheduleHandler(w http.ResponseWriter, r *http.Request) {
+	// parses data and excecutes template
 	err := r.ParseForm()
 	if err != nil {
 		http.Error(w, "Form parse error", http.StatusBadRequest)
@@ -77,6 +78,7 @@ func scheduleHandler(w http.ResponseWriter, r *http.Request) {
 	tmpl.ExecuteTemplate(w, "schedule.html", data)
 }
 func signinHandler(w http.ResponseWriter, r *http.Request) {
+	// executes signin template within the index
 	user := RegistrationForm{
 		Name:     r.FormValue("name"),
 		Netid:    r.FormValue("netid"),
@@ -86,6 +88,7 @@ func signinHandler(w http.ResponseWriter, r *http.Request) {
 	tmpl.ExecuteTemplate(w, "signin.html", user)
 }
 func approvalHandler(w http.ResponseWriter, r *http.Request) {
+	// reads data from json and executes template
 	data, err := os.ReadFile("data/schedule.json")
 	if err != nil {
 		http.Error(w, "Could not read schedule", 500)
@@ -105,27 +108,33 @@ func approvalHandler(w http.ResponseWriter, r *http.Request) {
 	tmpl.ExecuteTemplate(w, "approval.html", sched)
 }
 func declineHandler(w http.ResponseWriter, r *http.Request) {
+	// removes json file and unlocks schedule
 	err := os.Remove("data/schedule.json")
 	if err != nil {
 		http.Error(w, "Failed to decline schedule", 500)
 		return
 	}
+	scheduleLocked = false
 	fmt.Fprint(w, "<p>Schedule declined.❌</p>")
 }
 func acceptHandler(w http.ResponseWriter, r *http.Request) {
+	// removes json file and confirms acceptance
 	err := os.Remove("data/schedule.json")
 	if err != nil {
 		http.Error(w, "Failed to accept schedule", 500)
 		return
 	}
+	scheduleLocked = false
 	fmt.Fprint(w, "<p>Schedule accepted.✅</p>")
 }
 func adminHandler(w http.ResponseWriter, r *http.Request) {
+	// checks if json file exists and executes template
 	_, err := os.Stat("data/schedule.json")
 	fileExists := err == nil
 	tmpl.ExecuteTemplate(w, "admin.html", struct{ FileExists bool }{fileExists})
 }
 func bookSlotHandler(w http.ResponseWriter, r *http.Request) {
+	// books or unbooks a slot, updates totals, returns updated slot + totals
 	day := r.FormValue("day")
 	hour := r.FormValue("hour")
 	minute := r.FormValue("minute")
@@ -193,6 +202,7 @@ func bookSlotHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func saveScheduleHandler(w http.ResponseWriter, r *http.Request) {
+	// saves schedule to json file
 	mu.Lock()
 	defer mu.Unlock()
 	netid := r.FormValue("netid")
@@ -244,6 +254,7 @@ func ScheduleToFile(filename string, user SchedulePage) error {
 
 // Loads file data if it exists
 func loadSchedule(filename string) error {
+	// Read file
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return err // file might not exist on first run
@@ -265,6 +276,7 @@ func loadSchedule(filename string) error {
 	return nil
 }
 func main() {
+	// load and run server
 	if err := loadSchedule("./schedule.json"); err != nil {
 		log.Println("No saved schedule found, starting fresh")
 	}
