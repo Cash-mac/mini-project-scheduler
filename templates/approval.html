@@ -1,2 +1,22 @@
-<!-- Shows submit button and approval verification -->
- <p>approval page</p>
+<!-- Shows approval or rejection verification -->
+<p>User: {{.Username}}</p>
+<p>NetID: {{.Netid}}</p>
+<p>Week Total: {{.WeekTotal}}</p>
+<p>Monday Hours: {{index .DailyTotal "Monday"}}</p>
+<p>Tuesday Hours: {{index .DailyTotal "Tuesday"}}</p>
+<p>Wednesday Hours: {{index .DailyTotal "Wednesday"}}</p>
+<p>Thursday Hours: {{index .DailyTotal "Thursday"}}</p>
+<p>Friday Hours: {{index .DailyTotal "Friday"}}</p>
+<p>Scheduled Slots:</p>
+<ul>
+    {{range $slot, $isBooked := .Booked}}
+    {{if $isBooked}}
+    <li>{{$slot}}</li>
+    {{end}}
+    {{end}}
+</ul>
+<button class="button button1" id="decline-btn" hx-post="/accept" hx-target="#approval" hx-swap="innerHTML">
+    Approve
+</button><button class="button button1" id="decline-btn" hx-post="/decline" hx-target="#approval" hx-swap="innerHTML">
+    Decline
+</button>

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"sync"
@@ -20,7 +21,7 @@ var (
 		"Friday":    0.0,
 	}
 	scheduledSlots = make(map[string]bool)
-	scheduleLocked = false
+	scheduleLocked = false // for map[USER]bool multiple users
 
 	mu   sync.Mutex
 	tmpl *template.Template
@@ -61,12 +62,14 @@ func scheduleHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Form parse error", http.StatusBadRequest)
 		return
 	}
+
 	data := SchedulePage{
 		Name:  r.FormValue("name"),
 		Netid: r.FormValue("netid"),
 		Days:  []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"},
 		Hours: []string{"08", "09", "10", "11", "12", "01", "02", "03", "04", "05"},
 	}
+	scheduleLocked = false
 
 	// if data.Name == "" {
 	// 	data.Errors["username"] = "Username is required"
@@ -83,8 +86,44 @@ func signinHandler(w http.ResponseWriter, r *http.Request) {
 	tmpl.ExecuteTemplate(w, "signin.html", user)
 }
 func approvalHandler(w http.ResponseWriter, r *http.Request) {
-	// return only the approval fragment
-	tmpl.ExecuteTemplate(w, "approval.html", nil)
+	data, err := os.ReadFile("data/schedule.json")
+	if err != nil {
+		http.Error(w, "Could not read schedule", 500)
+		return
+	}
+	var sched struct {
+		Username   string             `json:"username"`
+		Netid      string             `json:"netid"`
+		DailyTotal map[string]float64 `json:"daily_total"`
+		Booked     map[string]bool    `json:"hours_scheduled"`
+		WeekTotal  float64            `json:"week_total"`
+	}
+	if err := json.Unmarshal(data, &sched); err != nil {
+		http.Error(w, "Invalid schedule data", 500)
+		return
+	}
+	tmpl.ExecuteTemplate(w, "approval.html", sched)
+}
+func declineHandler(w http.ResponseWriter, r *http.Request) {
+	err := os.Remove("data/schedule.json")
+	if err != nil {
+		http.Error(w, "Failed to decline schedule", 500)
+		return
+	}
+	fmt.Fprint(w, "<p>Schedule declined.❌</p>")
+}
+func acceptHandler(w http.ResponseWriter, r *http.Request) {
+	err := os.Remove("data/schedule.json")
+	if err != nil {
+		http.Error(w, "Failed to accept schedule", 500)
+		return
+	}
+	fmt.Fprint(w, "<p>Schedule accepted.✅</p>")
+}
+func adminHandler(w http.ResponseWriter, r *http.Request) {
+	_, err := os.Stat("data/schedule.json")
+	fileExists := err == nil
+	tmpl.ExecuteTemplate(w, "admin.html", struct{ FileExists bool }{fileExists})
 }
 func bookSlotHandler(w http.ResponseWriter, r *http.Request) {
 	day := r.FormValue("day")
@@ -156,12 +195,12 @@ func bookSlotHandler(w http.ResponseWriter, r *http.Request) {
 func saveScheduleHandler(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	defer mu.Unlock()
-
+	netid := r.FormValue("netid")
 	scheduleLocked = true
 
 	// persist data
 
-	err := ScheduleToFile("./data/schedule.json", SchedulePage{Name: r.FormValue("name"), Netid: r.FormValue("netid")})
+	err := ScheduleToFile("./data/schedule.json", SchedulePage{Name: r.FormValue("name"), Netid: netid})
 	if err != nil {
 		http.Error(w, "Failed to save schedule", 500)
 		return
@@ -170,6 +209,13 @@ func saveScheduleHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "Pending Approval, Please wait...")
 }
 func ScheduleToFile(filename string, user SchedulePage) error {
+
+	// Round dailyTotal values
+	roundedDaily := make(map[string]float64)
+	for k, v := range dailyTotal {
+		roundedDaily[k] = math.Round(v*100) / 100 // round to 2 decimal places
+	}
+	roundedWeek := math.Round(weekTotal*100) / 100
 
 	savedData := struct {
 		Username   string             `json:"username"`
@@ -180,9 +226,9 @@ func ScheduleToFile(filename string, user SchedulePage) error {
 	}{
 		Username:   user.Name,
 		Netid:      user.Netid,
-		DailyTotal: dailyTotal,
+		DailyTotal: roundedDaily,
 		Booked:     scheduledSlots,
-		WeekTotal:  weekTotal,
+		WeekTotal:  roundedWeek,
 	}
 
 	// Convert to JSON
@@ -230,6 +276,9 @@ func main() {
 	http.HandleFunc("/", homeHandler)
 	http.HandleFunc("/schedule", scheduleHandler)
 	http.HandleFunc("/approval", approvalHandler)
+	http.HandleFunc("/admin", adminHandler)
+	http.HandleFunc("/decline", declineHandler)
+	http.HandleFunc("/accept", acceptHandler)
 	http.HandleFunc("/book", bookSlotHandler)
 	http.HandleFunc("/submit", saveScheduleHandler)
 	http.HandleFunc("/signin", signinHandler)
