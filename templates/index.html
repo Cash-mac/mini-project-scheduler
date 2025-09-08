@@ -1,16 +1,16 @@
 {{ define "content" }}
 
 <div style="display: flex; gap: 20px;" id="content">
-<h1>Student or Admin?</h1>
+<h2>Student or Admin?</h2>
     <div>
         <h2>Students:</h2>
-        <button hx-get="/schedule" hx-target="#content" hx-swap="outerHTML">
-            Make Schedule
+        <button hx-get="/signin" hx-target="#content" hx-swap="outerHTML">
+            Sign in
         </button>
     </div>
     <div>
         <h2>Admins:</h2>
-        <button hx-get="/approval" hx-target="#content" hx-swap="outerHTML">
+        <button hx-get="/admin" hx-target="#content" hx-swap="outerHTML">
             Approve Schedule
         </button>
     </div>

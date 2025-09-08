@@ -1,0 +1,19 @@
+<div style="gap: 20px;" id="content">
+    <h2>Student Sign In</h2>
+    <form method="post" hx-post="/schedule" hx-target="#content" hx-swap="outerHTML">
+        <label>Name:
+            <input type="text" name="name" value="{{.Name}}"/>
+        </label>
+        <label>NetID:
+            <input type="text" name="netid" value="{{.Netid}}"/>
+        </label>
+        <label>Password:
+            <input type="password" name="password" />
+        </label>
+        <div>
+            <button type="submit">
+                Sign in
+            </button>
+        </div>
+    </form>
+</div>

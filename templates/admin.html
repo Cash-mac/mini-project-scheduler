@@ -1,0 +1,7 @@
+<h2>Welcome Admin!</h2>
+<p>Here you can approve student schedules.</p>
+{{if .FileExists}}
+  <button hx-get="/approve" hx-target="#approval">Approve Schedule</button>
+{{else}}
+  <p>No schedule to approve.</p>
+{{end}}

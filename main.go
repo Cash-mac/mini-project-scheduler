@@ -1,14 +1,30 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log"
 	"net/http"
+	"os"
+	"sync"
 )
 
-var tmpl *template.Template
-var booked = make(map[string]map[string]bool)
+var (
+	weekTotal  float64 = 0.0
+	dailyTotal         = map[string]float64{
+		"Monday":    0.0,
+		"Tuesday":   0.0,
+		"Wednesday": 0.0,
+		"Thursday":  0.0,
+		"Friday":    0.0,
+	}
+	scheduledSlots = make(map[string]bool)
+	scheduleLocked = false
+
+	mu   sync.Mutex
+	tmpl *template.Template
+)
 
 func seq(start, end int) []int {
 	s := make([]int, end-start+1)
@@ -23,8 +39,15 @@ func mul(a, b int) int {
 }
 
 type SchedulePage struct {
+	Name  string
+	Netid string
 	Days  []string
 	Hours []string
+}
+type RegistrationForm struct {
+	Name     string
+	Netid    string
+	Password string
 }
 
 func homeHandler(w http.ResponseWriter, r *http.Request) {
@@ -33,13 +56,32 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func scheduleHandler(w http.ResponseWriter, r *http.Request) {
+	err := r.ParseForm()
+	if err != nil {
+		http.Error(w, "Form parse error", http.StatusBadRequest)
+		return
+	}
 	data := SchedulePage{
-		Days:  []string{"Mon", "Tue", "Wed", "Thu", "Fri"},
+		Name:  r.FormValue("name"),
+		Netid: r.FormValue("netid"),
+		Days:  []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"},
 		Hours: []string{"08", "09", "10", "11", "12", "01", "02", "03", "04", "05"},
 	}
+
+	// if data.Name == "" {
+	// 	data.Errors["username"] = "Username is required"
+	// }
 	tmpl.ExecuteTemplate(w, "schedule.html", data)
 }
+func signinHandler(w http.ResponseWriter, r *http.Request) {
+	user := RegistrationForm{
+		Name:     r.FormValue("name"),
+		Netid:    r.FormValue("netid"),
+		Password: r.FormValue("password"),
+	}
 
+	tmpl.ExecuteTemplate(w, "signin.html", user)
+}
 func approvalHandler(w http.ResponseWriter, r *http.Request) {
 	// return only the approval fragment
 	tmpl.ExecuteTemplate(w, "approval.html", nil)
@@ -48,19 +90,138 @@ func bookSlotHandler(w http.ResponseWriter, r *http.Request) {
 	day := r.FormValue("day")
 	hour := r.FormValue("hour")
 	minute := r.FormValue("minute")
+	slotKey := fmt.Sprintf("%s-%s-%s", day, hour, minute)
+
+	mu.Lock()
+	defer mu.Unlock()
+	// If schedule is locked, do not allow changes
+
+	var booked bool
+	if !scheduleLocked {
+		if scheduledSlots[slotKey] {
+			// unbook
+			scheduledSlots[slotKey] = false
+			dailyTotal[day] -= 0.16667
+			weekTotal -= 0.16667
+			booked = false
+		} else {
+			// book
+			scheduledSlots[slotKey] = true
+			dailyTotal[day] += 0.16667
+			weekTotal += 0.16667
+			booked = true
+		}
+	} else {
+		booked = scheduledSlots[slotKey]
+	}
+
 	if minute == "0" {
 		minute = "00"
 	}
-	// Save booking (in memory, DB, etc)
-	// Return a fragment to show booked slot
-	log.Printf("Booked: %s %s:%s min\n", day, hour, minute)
-	html := fmt.Sprintf(
-		`<div style="background:lightblue; color="white";>%s:%s</div>`, hour, minute,
-	)
+
+	log.Printf("%s: %s:%s booked=%v\n", day, hour, minute, booked)
+	//Validation for hours
+	var err string
+	if dailyTotal[day] > 9.0 {
+		err = "Warning: too many hours scheduled for this day! Less than 9 hours required."
+	} else if dailyTotal[day] < 3.0 {
+		err = "Warning: Not enough hours scheduled for this day! At least 3 hours per shift."
+	}
+	var errWeek string
+	if weekTotal >= 40.0 {
+		errWeek = "Warning: No more than 40 hours per week."
+	} else if weekTotal < 20.0 {
+		errWeek = "Warning: Atleast 20 hours per week."
+	}
+
+	// Return updated slot + totals
+	var bg string
+	if booked {
+		bg = "#002E5D"
+	} else {
+		bg = "white"
+	}
+	//encodes the totals and errors
+	html := fmt.Sprintf(`
+		<div style="background:%s; color:white;">%s:%s</div>
+		<div id="%s-total" hx-swap-oob="true">%s: %.2f hrs</div>
+		<div id="week-total" hx-swap-oob="true">Week: %.2f hours</div>
+		<div id="week-error" hx-swap-oob="true" style="color:red;">%s</div>
+		<div id="%s-error" hx-swap-oob="true" style="color:red;">%s</div>
+	`, bg, hour, minute, day, day, dailyTotal[day], weekTotal, errWeek, day, err)
+
 	w.Write([]byte(html))
 }
 
+func saveScheduleHandler(w http.ResponseWriter, r *http.Request) {
+	mu.Lock()
+	defer mu.Unlock()
+
+	scheduleLocked = true
+
+	// persist data
+
+	err := ScheduleToFile("./data/schedule.json", SchedulePage{Name: r.FormValue("name"), Netid: r.FormValue("netid")})
+	if err != nil {
+		http.Error(w, "Failed to save schedule", 500)
+		return
+	}
+
+	fmt.Fprint(w, "Pending Approval, Please wait...")
+}
+func ScheduleToFile(filename string, user SchedulePage) error {
+
+	savedData := struct {
+		Username   string             `json:"username"`
+		Netid      string             `json:"netid"`
+		DailyTotal map[string]float64 `json:"daily_total"`
+		Booked     map[string]bool    `json:"hours_scheduled"`
+		WeekTotal  float64            `json:"week_total"`
+	}{
+		Username:   user.Name,
+		Netid:      user.Netid,
+		DailyTotal: dailyTotal,
+		Booked:     scheduledSlots,
+		WeekTotal:  weekTotal,
+	}
+
+	// Convert to JSON
+	jsonBytes, err := json.MarshalIndent(savedData, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	// Write to file (overwrites existing)
+	log.Printf("Schedule saved: %+v\n", savedData)
+	return os.WriteFile(filename, jsonBytes, 0644)
+}
+
+// Loads file data if it exists
+func loadSchedule(filename string) error {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return err // file might not exist on first run
+	}
+
+	var sched struct {
+		DailyTotal map[string]float64 `json:"daily_total"`
+		Booked     map[string]bool    `json:"hours_scheduled"`
+		WeekTotal  float64            `json:"week_total"`
+	}
+	if err := json.Unmarshal(data, &sched); err != nil {
+		return err
+	}
+
+	dailyTotal = sched.DailyTotal
+	scheduledSlots = sched.Booked
+	weekTotal = sched.WeekTotal
+
+	return nil
+}
 func main() {
+	if err := loadSchedule("./schedule.json"); err != nil {
+		log.Println("No saved schedule found, starting fresh")
+	}
 	tmpl = template.Must(template.New("").Funcs(template.FuncMap{
 		"seq": seq,
 		"mul": mul,
@@ -70,8 +231,10 @@ func main() {
 	http.HandleFunc("/schedule", scheduleHandler)
 	http.HandleFunc("/approval", approvalHandler)
 	http.HandleFunc("/book", bookSlotHandler)
+	http.HandleFunc("/submit", saveScheduleHandler)
+	http.HandleFunc("/signin", signinHandler)
 	http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
-	log.Println("Server running on httplocalhost:3000")
+	log.Println("Server running on http://localhost:3000")
 	err := http.ListenAndServe(":3000", nil)
 	if err != nil {
 		log.Fatal(err)

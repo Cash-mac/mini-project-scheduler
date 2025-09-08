@@ -1,5 +1,24 @@
 <!-- Shows calender with scheduled hours-->
 <h2>Schedule Page</h2>
+<h1>Welcome {{.Name}}!</h1>
+<h3>Total Hours Scheduled</h3>
+<div id="Monday-total">Monday:</div>
+<div id="Monday-error" style="color:red"></div>
+<div id="Tuesday-total">Tuesday:</div>
+<div id="Tuesday-error" style="color:red"></div>
+<div id="Wednesday-total">Wednesday:</div>
+<div id="Wednesday-error" style="color:red"></div>
+<div id="Thursday-total">Thursday:</div>
+<div id="Thursday-error" style="color:red"></div>
+<div id="Friday-total">Friday:</div>
+<div id="Friday-error" style="color:red"></div>
+<div id="week-total"></div>
+<div id="week-error" style="color:red"></div>
+
+<button class="button button1" id="submit-btn" hx-put="/submit" hx-target="#submition" hx-vals='{"name":"{{.Name}}","netid":"{{.Netid}}"}'>Submit</button>
+
+
+<div id="submition" style="display: flex; gap: 20px;"></div>
 <table cellspacing="0" cellpadding="0">
     <thead>
         <tr>
@@ -28,5 +47,3 @@
         {{end}}
     </tbody>
 </table>
-
-<button>Request Approval</button>
